@@ -540,13 +540,32 @@ describe('usage 卡片：用完时说清楚是额度问题', () => {
     }
   }
 
+  test('按套餐日额度 10,000 上报进度：plan / limit / used / amount，窗口不再带 balance', async () => {
+    const report = await usageOf(9966.47)
+    expect(report.plan).toBe('JoyClaw 免费积分')
+    const w = report.windows[0]
+    expect(w.limit).toBe(10000)
+    expect(w.amount).toBe(33.53)
+    expect(w.used).toBeCloseTo(0.3353, 10)
+    expect(w.unit).toBe('积分')
+    expect(w.balance).toBeUndefined()
+  })
+
+  test('余额归零 → 已用 100%；欠费 → 已用超过 100%', async () => {
+    expect((await usageOf(0)).windows[0].used).toBe(100)
+    const arrears = (await usageOf(-61.93)).windows[0]
+    expect(arrears.used).toBeGreaterThan(100)
+    expect(arrears.amount).toBe(10061.93)
+    expect((await usageOf(5000)).windows[0].used).toBe(50)
+  })
+
   test('欠费时显示「已用完 / 欠费」，并写明不需要重新登录', async () => {
     const report = await usageOf(-61.93)
     expect(report.windows[0].display).toContain('已用完')
     expect(report.windows[0].display).toContain('欠费 61.93')
     expect(report.error).toContain('不需要重新登录')
     // 仍然给出窗口读数：宿主据此渲染额度卡片，而不是把账号判成登录失效
-    expect(report.windows[0].balance).toBe(-61.93)
+    expect(report.windows[0].used).toBeGreaterThan(100)
   })
 
   test('有余额时是普通读数，不带「用完」警告', async () => {
@@ -555,11 +574,11 @@ describe('usage 卡片：用完时说清楚是额度问题', () => {
     expect(report.error).toBeUndefined()
   })
 
-  test('欠费时补 used=100：宿主只认 balance===0，负数要靠这个才能被本地挡住', async () => {
+  test('欠费时 used>100：宿主算出 remainingPercent<0 判耗尽，负数要靠这个才能被本地挡住', async () => {
     const report = await usageOf(-61.93)
-    expect(report.windows[0].used).toBe(100)
-    // 有余额时不能带 used，否则宿主会把可用账号也判成额度耗尽
-    expect((await usageOf(9966.47)).windows[0].used).toBeUndefined()
+    expect(report.windows[0].used).toBeGreaterThan(100)
+    // 有余额时 used < 100，宿主不会把可用账号判成额度耗尽
+    expect((await usageOf(9966.47)).windows[0].used).toBeLessThan(100)
   })
 
   test('余额查得动 → 上报 renewed，让宿主摘掉误挂的 needsRelogin（否则只能手动重新登录）', async () => {

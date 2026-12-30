@@ -859,7 +859,15 @@ export const JoyClawAuthPlugin = async (_input, options) => {
           const view = exhausted
             ? `今日免费积分已用完${points < 0 ? `（欠费 ${format(-points)} 积分）` : ''} · 次日 0 点重置`
             : `剩余 ${format(points)} 积分${Number.isFinite(arrears) && arrears > 0 ? ` · 欠费 ${format(arrears)}` : ''}`
+          // 套餐额度：每日免费积分 10,000（桌面端到账提示的 10,000 即套餐日额度）。
+          // 注意：wakeup 返回的 data 只当「今天发没发」的开关，不是积分数量，所以这里
+          // 按用户确认的「套餐日额度 10,000」上报进度；如果实际发放额不是 10,000，
+          // 希望做成可配置项（见 PR 说明）。
+          const DAILY_PLAN_POINTS = 10000
+          const spentToday = Math.max(0, DAILY_PLAN_POINTS - points)
+          const usedPct = (spentToday / DAILY_PLAN_POINTS) * 100
           return {
+            plan: 'JoyClaw 免费积分',
             balance: `${format(points)} 积分`,
             windows: [{
               name: '每日免费积分',
@@ -867,13 +875,13 @@ export const JoyClawAuthPlugin = async (_input, options) => {
               display: view,
               // 免费积分按自然日发放，未用掉的部分次日 0 点清零；接口不返回过期时间，按自然日推算。
               resetsAt,
-              balance: points,
-              // ⚠ 关键：宿主的请求前额度检查只认 `balance === 0`（allowance.mjs:
-              //   `if (!(window.remainingPercent === 0 || window.balance === 0)) continue`），
-              //   欠费时余额是负数（实测 -61.93），检查不会命中，请求照样打到上游吃 406。
-              //   这里补一个 used=100，让宿主算出 remainingPercent=0 —— 负数余额于是和归零
-              //   同效：本地就挡住对话请求（判「额度耗尽」），不必等上游回 401。
-              ...(exhausted ? { used: 100 } : {}),
+              used: usedPct,
+              amount: Math.round(spentToday * 100) / 100,
+              limit: DAILY_PLAN_POINTS,
+              unit: '积分',
+              // 上报为 used/amount/limit 百分比窗口后，宿主按 remainingPercent 挡请求：
+              // 欠费（负余额）spentToday 会 > 10,000，usedPct > 100，宿主算出 remainingPercent
+              // 为负同样判「额度耗尽」，负数余额和归零同效，本地挡住对话请求，不必等上游回 401。
               // 免费模型不耗积分，余额归零也不该拦它们（其余模型会被额度检查挡住，等到重置后恢复）。
               notModels: [...FREE_MODELS],
             }],
