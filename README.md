@@ -1,5 +1,7 @@
 # magpie-joyclaw：京东 JoyClaw 模型接入插件
 
+中文 | [English](README.en.md)
+
 把京东 JoyClaw 桌面端的每日免费积分接到 magpie，纯 Node.js 实现，登录一次即可直连 DeepSeek V4、Kimi K2.5、JoyAI 1.3T 等官方模型，无需自行申请密钥。
 
 ## ⭐亮点
@@ -41,6 +43,15 @@ magpie plugin login joyclaw
 
 登录方式二选一：选「浏览器登录」会打开京东官方登录页，手机验证码登录即可；已装 JoyClaw 桌面端并登录过的机器，也可以直接把本机保存的登录票据粘贴进来。
 
+**登录什么**：登录的是你的京东账号（JoyClaw 账号），不是单独申请的 API Key。插件用京东账号票据 `ptKey` 向 JoyClaw 换取按账号稳定的模型访问密钥。
+
+**怎么登录**（二选一）：
+
+- **浏览器登录**：打开京东官方登录页（`joyclaw.jdcloud.com/login`，与 JoyClaw 桌面端同一套回跳流程），手机验证码或扫码登录后自动回到 magpie，不依赖本机安装桌面端。
+- **粘贴 ptKey**：机器上已装并登录过 JoyClaw 桌面端时，把桌面端保存的登录票据粘贴进来——Windows 在 `%APPDATA%/JoyClaw/state/team-user.json`，macOS 在 `~/Library/Application Support/JoyClaw/state/team-user.json`，取其中的 `ptKey` 字段（任意京东登录态亦可）。
+
+**登录信息存在哪里**：由 magpie 保存在配置目录（`~/.config/magpie/` 或 `$XDG_CONFIG_HOME/magpie/`）下的 `plugin-auth.json`（权限 600，格式与 OpenCode 的 `auth.json` 相同）：第一个账号存在 `joyclaw` 下，多账号为 `joyclaw#xxxxxx`，内容是 `{ type: "api", key: <ptKey>, userId }`。插件本身不写登录文件；换取的 JoyClaw API Key 只按账号缓存在内存里（默认 30 分钟，可用插件选项 `keyTtlMinutes` 调整）。退出登录用 `magpie plugin logout joyclaw`。
+
 ### 4. 开始使用
 
 ```bash
@@ -51,6 +62,19 @@ magpie provider test joyclaw   # 发一个很小的请求，验证能否接通
 在 magpie 里选择 joyclaw 提供的模型对话即可。
 
 Agent2API 用户在管理面板的插件页选择安装，指向本目录。
+
+## 🧠模型
+
+登录后插件按账号从 JoyClaw 官方目录（`modelPage`）同步可用模型，并读取实时倍率、上下文与输出上限、是否支持图片/工具调用；目录拉不到时使用内置兜底目录：
+
+| 模型 ID | 名称 | 上下文 / 输出 | 每调用倍率 |
+|---|---|---|---|
+| `DeepSeek-V4-pro` | DeepSeek V4 Pro | 1,000,000 / 64,000 | 3 |
+| `DeepSeek-V4-Flash` | DeepSeek V4 Flash | 1,000,000 / 64,000 | 0.25 |
+| `Kimi-K2.5` | Kimi K2.5 | 256,000 / 64,000 | 1 |
+| `JoyAI-1.3T` | JoyAI 1.3T | 320,000 / 64,000 | 0（免费，不耗积分） |
+
+调用时模型写作 `joyclaw/<模型 ID>`（如 `joyclaw/DeepSeek-V4-Flash`）。实际可用模型、上下文长度与能力以该账号同步到的官方目录为准；免费模型名单（`JoyAI-1.3T`）优先于上游倍率接口的返回值。
 
 ## 💳额度显示
 
@@ -73,7 +97,8 @@ magpie-joyclaw/
 │   └── donate_wechat.jpg
 ├── package.json
 ├── LICENSE
-└── README.md
+├── README.md            # 中文说明（默认）
+└── README.en.md         # English README
 ```
 
 `opencode.mjs` 只有一行转发，负责把插件交给 magpie 宿主加载；真正的逻辑都在 `index.mjs`。
